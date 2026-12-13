@@ -3,11 +3,11 @@
 windows, and the clock's power hub. Assembled by JLCPCB on both sides.
 
 Front (towards the dial): only the WS2812B-2020 LEDs and their 100 nF capacitors, so the board
-can sit close behind the dial. Back: a 12 V -> 5 V buck (TPS563201), the connectors, and the
+can sit close behind the dial. Back: a 12 V -> 5 V buck (TPS54302), the connectors, and the
 servo board's mounting holes.
 
   12 V IN  (J1, SMD 5.5 x 2.1 mm DC jack at the bottom edge) -> reverse-polarity P-FET
-           -> 12 V to the servo board (J2) and the buck
+           -> 2 A eFuse -> 12 V to the servo board (J2) and the buck
   5 V      -> every LED (front copper pour) and the screen board (J3, wires up the centre post)
   LED DATA (J4) <- the servo board's RGB-LED header (5 V, GND, data out of its two on-board
                    LEDs); only GND and data are used here, its 5 V pin is left unconnected.
@@ -55,14 +55,17 @@ C100N_50V = ("Capacitor_SMD", "C_0402_1005Metric", "100nF 50V", "C307331")
 C100U = ("Capacitor_SMD", "CP_Elec_6.3x7.7", "100uF 35V", "C2836437")
 C10U = ("Capacitor_SMD", "C_0805_2012Metric", "10uF 25V", "C15850")
 C22U = ("Capacitor_SMD", "C_0805_2012Metric", "22uF 25V", "C45783")
-R56K = ("Resistor_SMD", "R_0402_1005Metric", "56k", "C25796")
+R75K = ("Resistor_SMD", "R_0402_1005Metric", "75k", "C25798")
+R12K = ("Resistor_SMD", "R_0402_1005Metric", "12k", "C25752")
+C100P = ("Capacitor_SMD", "C_0402_1005Metric", "100pF C0G", "C1546")
 R10K = ("Resistor_SMD", "R_0402_1005Metric", "10k", "C25744")
 R100K = ("Resistor_SMD", "R_0402_1005Metric", "100k", "C25741")
 # Series resistor on the LED data input: 1k also limits the current into LED 0's input if the servo
 # board is powered (by USB) while this board isn't.
 R1K = ("Resistor_SMD", "R_0402_1005Metric", "1k", "C11702")
-BUCK = ("Package_TO_SOT_SMD", "TSOT-23-6", "TPS563201DDCR", "C116592")
-IND = ("Inductor_SMD", "L_Sunlord_MWSA0503S", "4.7uH MWSA0503S", "C408410")
+BUCK = ("Package_TO_SOT_SMD", "TSOT-23-6", "TPS54302DDCR", "C316459")
+IND = ("jlc", "MPL-AL5050-100_C3222598", "10uH MPL-AL5050-100", "C3222598")
+EFUSE = ("Package_SO", "HTSSOP-16-1EP_4.4x5mm_P0.65mm_EP3x3mm", "TPS26600PWPR", "C544399")
 # Reverse-polarity protection: a P-channel MOSFET as an "ideal diode" (13 mohm; a Schottky in
 # its place would drop ~0.5 V and run hot at servo currents). AO4407A: -30 V, -12 A, VGS +-25 V,
 # so the gate can sit at GND through a resistor with no zener. Pins 1-3 S, 4 G, 5-8 D.
@@ -348,6 +351,56 @@ J4_AT = (SERVO_CENTRE[0] - SERVO_OUTLINE[0] / 2 - J4_CLEAR - 2.43, SERVO_CENTRE[
 DATA_R = 60.0       # the data line's run round to LED 0, between the star points and rim vias
 
 
+def place_input_limiter(L):
+    """2 A whole-board limit after Q1; separate PRE/output nets prevent a pour bypass.
+
+    Q1 remains the reverse-polarity element. Thus U2 RTN and GND may share ground;
+    DO NOT remove Q1 without separating RTN and redesigning its support network.
+    MODE=RTN selects active current limit, then thermal shutdown with auto-retry.
+    Two 12k 1% resistors in parallel set nominal 2 A; estimate a 2.15 A upper envelope with 6% IC
+    and 1% resistor errors (verify at 12 V and temperature extremes). Brief fast-trip overshoot is not a continuous rating.
+    """
+    E = Block(L, 0)
+    u = E.add(EFUSE, "U", (-16.0, 52.0), nets={
+        "1": "+12V_PRE", "2": "+12V_PRE", "3": "EF_UVLO", "5": "EF_OVP",
+        "6": "GND", "8": "GND", "9": "GND", "11": "EF_ILIM", "12": "EF_DVDT",
+        "15": "+12V", "16": "+12V", "17": "GND"})
+    # NC 4/13, SHDN 7 (internal pull-up), IMON 10 and FLT 14 deliberately open.
+    E.track([u.pad(1), u.pad(2)], "+12V_PRE", 0.4)
+    E.track([u.pad(15), u.pad(16)], "+12V", 0.4)
+    uvtop = E.add(R75K, "R", (-23, 53.0), nets={"1": "+12V_PRE", "2": "EF_UVLO"})
+    uvbot = E.add(R10K, "R", (-23, 51.8), nets={"1": "GND", "2": "EF_UVLO"})
+    E.track([uvtop.pad(2), u.pad(3)], "EF_UVLO", 0.2)
+    E.track([uvtop.pad(2), uvbot.pad(2)], "EF_UVLO", 0.2)
+    E.track([uvtop.pad(1), (-24.5, 53.0), (-24.5, 56.8), (-20, 56.8), u.pad(1)], "+12V_PRE", 0.3)
+    # UV rising ~10.12 V; OVP rising ~14.28 V (110k/10k).
+    ovtop = E.add(R100K, "R", (-23, 48.3), nets={"1": "+12V_PRE", "2": "EF_OVMID"})
+    ovseries = E.add(R10K, "R", (-21, 48.3), nets={"1": "EF_OVMID", "2": "EF_OVP"})
+    ovbot = E.add(R10K, "R", (-23, 49.5), nets={"1": "GND", "2": "EF_OVP"})
+    E.track([ovtop.pad(2), ovseries.pad(1)], "EF_OVMID", 0.2)
+    E.track([ovseries.pad(2), (-20.0, 49.5), ovbot.pad(2)], "EF_OVP", 0.2)
+    E.track([(-20.0, 49.5), (-20.0, u.pad(5)[1]), u.pad(5)], "EF_OVP", 0.2)
+    E.track([ovtop.pad(1), (-25.5, 48.3), (-25.5, 57.8), (-20, 57.8), u.pad(1)], "+12V_PRE", 0.3)
+    for y in (51.0, 49.8):
+        r = E.add(R12K, "R", (-10, y), nets={"1": "EF_ILIM", "2": "GND"})
+        E.track([u.pad(11), (-11.5, u.pad(11)[1]), (-11.5, y), r.pad(1)], "EF_ILIM", 0.2)
+    # 100 nF: nominal ramp ~10.4 ms at 12 V, limits charging current into C111.
+    cdv = E.add(C100N, "C", (-10, 52.2), nets={"1": "EF_DVDT", "2": "GND"})
+    E.track([u.pad(12), (-11.5, u.pad(12)[1]), cdv.pad(1)], "EF_DVDT", 0.2)
+    ci = E.add(C100N_50V, "C", (-23, 55.5), nets={"1": "+12V_PRE", "2": "GND"})
+    E.track([ci.pad(1), (-24.5, 55.5)], "+12V_PRE", 0.3)
+    # Clamp the eFuse input too; output TVS remains for servo/cable energy.
+    tvsi = E.add(TVS, "D", (-16, 60), nets={"1": "+12V_PRE", "2": "GND"})
+    E.track([tvsi.pad(1), (-20, 60), (-20, 57.8)], "+12V_PRE", 0.8)
+    for dx in (-0.65, 0.65):
+        for dy in (-1.0, -2.0):
+            E.via((-16 + dx, 52 + dy), "GND")
+    # Front thermal island connects exposed-pad vias; pin 8 also joins B.Cu GND.
+    from shapely.geometry import box
+    board_zone(L.board, box(-18, 49.5, -14, 51.5), "F.Cu", L.nets["GND"], priority=2)
+    return u.pad(1), u.pad(16)
+
+
 def place_power(L, first_led_site):
     """The power hub, on the back in the band between the star points and the rim LEDs."""
     B = Block(L, REG_ALPHA)
@@ -356,8 +409,8 @@ def place_power(L, first_led_site):
     def at(x, y):
         return (o[0] + x, o[1] + y)
 
-    # EN is tied straight to VIN (both rated 19 V), as the datasheet allows.
-    u1 = B.add(BUCK, "U", at(0, 0), 0, nets={"1": "GND", "2": "SW", "3": "+12V", "4": "FB", "5": "+12V", "6": "VBST"})
+    # TPS54302 EN is only 7 V absolute max: leave floating (internal pull-up), NEVER tie to VIN.
+    u1 = B.add(BUCK, "U", at(0, 0), 0, nets={"1": "GND", "2": "SW", "3": "+12V", "4": "FB", "6": "VBST"})
     # Three input capacitors (10 uF 0805s keep only ~half their value at 12 V).
     cin1 = B.add(C10U, "C", at(-1.2, -3.9), 90, nets={"1": "+12V", "2": "GND"})
     cin2 = B.add(C10U, "C", at(1.3, -3.9), 90, nets={"1": "+12V", "2": "GND"})
@@ -365,22 +418,19 @@ def place_power(L, first_led_site):
     cbyp = B.add(C100N_50V, "C", at(5.4, -3.43), 90, nets={"1": "+12V", "2": "GND"})
     cbst = B.add(C100N, "C", at(0.2, 2.5), 0, nets={"1": "SW", "2": "VBST"})
     l1 = B.add(IND, "L", at(-5.3, 0), 180, nets={"1": "SW", "2": "+5V"})
-    # Three output capacitors (22 uF 0805s keep ~half at 5 V; TI asks for 20-68 uF).
+    # Three output capacitors: verify effective C >= 30 uF at 5 V for loop/transient margin.
     co1 = B.add(C22U, "C", at(-10.5, -2.6), 180, nets={"1": "+5V", "2": "GND"})
     co2 = B.add(C22U, "C", at(-10.5, 0.0), 180, nets={"1": "+5V", "2": "GND"})
     co3 = B.add(C22U, "C", at(-10.5, 2.6), 180, nets={"1": "+5V", "2": "GND"})
-    rtop = B.add(R56K, "R", at(3.0, -0.95), 0, nets={"1": "FB", "2": "+5V"})
+    rtop = B.add(R75K, "R", at(3.0, -0.95), 0, nets={"1": "FB", "2": "+5V"})
     rbot = B.add(R10K, "R", at(3.0, 0.1), 0, nets={"1": "FB", "2": "GND"})
 
     P = B.p
     bus_y = P(cin1, 1)[1]
     bus_end = at(6.5, 0)[0], bus_y
-    # 12 V bus across the input capacitors, VIN up to it, EN under the chip to VIN.
+    # 12 V bus across the input capacitors; EN deliberately unconnected.
     B.track([P(cin1, 1), bus_end], "+12V", 0.8)
     B.track([P(u1, 3), (P(u1, 3)[0], bus_y)], "+12V", 0.6)
-    x5, y5 = P(u1, 5)
-    x3, y3 = P(u1, 3)
-    B.track([P(u1, 5), (x5 - 0.6625, y5), (x3 + 0.6625, y3), P(u1, 3)], "+12V", 0.25)
     # Switch node to the inductor; bootstrap capacitor fed under the chip.
     x2, y2 = P(u1, 2)
     B.track([P(u1, 2), P(l1, 1)], "SW", POWER_W)
@@ -413,6 +463,13 @@ def place_power(L, first_led_site):
     B.via(vtop, "+5V")
     B.track([P(rtop, 2), vtop], "+5V", 0.3)
 
+    # Feed-forward zero with the TPS54302's internally compensated current-mode loop.
+    # 75k/10k -> 5.066 V; 100 pF gives a 21.2 kHz zero (75pF/100k reference design equivalent).
+    cff = B.add(C100P, "C", at(4.5, 2.5), 0, nets={"1": "FB", "2": "+5V"})
+    B.track([P(cff, 1), (P(rtop, 1)[0], at(0, 1.2)[1]), P(rtop, 1)], "FB", 0.2)
+    B.via(at(4.5, 4.5), "+5V")
+    B.track([P(cff, 2), at(4.5, 4.5)], "+5V", 0.3)
+
     # The DC jack (J1) at the bottom edge, then J2 (12 V out to the servo board) and the
     # reverse-polarity FET just anticlockwise of it, on the side where its centre pin lands.
     jat, jrot = jack_placement()
@@ -426,14 +483,14 @@ def place_power(L, first_led_site):
     # Drain to the jack, source to the 12 V rail, gate to GND through 100k: plugged in the right
     # way round the body diode lifts the source and the gate turns the FET fully on; reversed,
     # it stays off.
-    q1 = A.add(PFET, "Q", (oa[0], oa[1] + 0.6), 0, nets={"1": "+12V", "2": "+12V", "3": "+12V", "4": "GATE",
+    q1 = A.add(PFET, "Q", (oa[0], oa[1] + 0.6), 0, nets={"1": "+12V_PRE", "2": "+12V_PRE", "3": "+12V_PRE", "4": "GATE",
                                         "5": "+12V_IN", "6": "+12V_IN", "7": "+12V_IN", "8": "+12V_IN"})
     rg = A.add(R100K, "R", (oa[0], oa[1] - 3.7), 90, nets={"1": "GATE", "2": "GND"})
     sx_, _ = A.p(q1, 1)
     dx_, _ = A.p(q1, 5)
     s_ys = sorted(A.p(q1, n)[1] for n in (1, 2, 3))
     d_ys = sorted(A.p(q1, n)[1] for n in (5, 6, 7, 8))
-    A.track([(sx_, s_ys[0]), (sx_, s_ys[-1])], "+12V", 1.0)        # tie the source pins
+    A.track([(sx_, s_ys[0]), (sx_, s_ys[-1])], "+12V_PRE", 1.0)        # tie the source pins
     A.track([(dx_, d_ys[0]), (dx_, d_ys[-1])], "+12V_IN", 1.0)     # and the drain pins
     gx, gy = A.p(q1, 4)
     A.track([(gx, gy), (gx + 0.9, A.p(rg, 1)[1]), A.p(rg, 1)], "GATE", 0.3)
@@ -441,13 +498,28 @@ def place_power(L, first_led_site):
     jack_pin1 = min((j1.pad("1", i) for i in range(2)), key=lambda q: math.dist(q, A.T(q_in)))
     L.track([A.T(q_in), jack_pin1], "+12V_IN", 2.0, "B.Cu")
     jx, jy = A.p(j2, 1)
-    kx = sx_
-    A.track([A.p(j2, 1), (jx, jy + 2.3), (kx, jy + 2.3), (kx, s_ys[-1])], "+12V", 1.5)
-    # Behind the FET: a 13 V TVS and 100 uF of bulk capacitance, so plugging in a live brick
-    # can't ring the 12 V rail up past U1's 19 V limit.
+    # All loads, including the buck, are downstream of the eFuse.
+    pre_in, protected_out = place_input_limiter(L)
+    # Cross the existing TVS/output routing on the front, with three vias per end.
+    # The radial band here is inside the rim capacitors, outside the star data tracks.
+    pre_start, pre_end = (16.7, 59.8), (-20.0, 57.5)
+    for x in (16.7, 17.4, 18.1):
+        L.via((x, 59.8), "+12V_PRE")
+    for x in (-20.0, -20.7, -21.4):
+        L.via((x, 57.5), "+12V_PRE")
+    L.track([A.T((sx_, s_ys[-1])), pre_start, (18.1, 59.8)], "+12V_PRE", 1.0, "B.Cu")
+    L.track([(18.1, 59.8), pre_start, (0, 59.8), pre_end, (-21.4, 57.5)],
+            "+12V_PRE", 1.2, "F.Cu")
+    L.track([(-21.4, 57.5), pre_end, pre_in], "+12V_PRE", 0.8, "B.Cu")
+    L.track([protected_out, (-7.0, protected_out[1]), (-7.0, 47.5), (23.0, 47.5), (23.0, 60.0), j2.pad(1)],
+            "+12V", 1.2, "B.Cu")
+    A.track([A.p(j2, 1), (jx, jy + 2.3)], "+12V", 1.0)
+    # Protected output: retain bulk capacitance and a 13 V TVS for cable/servo transients.
+    # Its 21.5 V rated clamp is below the new buck's 28 V operating / 30 V absolute limit.
+    # It is not a guaranteed <14 V clamp for the servos; scope braking transients.
     tvs = A.add(TVS, "D", (oa[0] + 0.8, oa[1] + 5.6), 0, nets={"1": "+12V", "2": "GND"})
     cbulk = A.add(C100U, "C", (oa[0] - 8.0, oa[1] + 7.6), 0, nets={"1": "+12V", "2": "GND"})
-    A.track([A.p(tvs, 1), (A.p(tvs, 1)[0], jy + 2.3), (kx, jy + 2.3)], "+12V", 1.0)
+    L.track([tvs.pad(1), (14.3, 56.8), (23.0, 56.8)], "+12V", 1.0, "B.Cu")
     A.track([(jx, jy + 2.3), (jx, A.p(cbulk, 1)[1]), A.p(cbulk, 1)], "+12V", 1.0)
     # Copper pours on the power path, for current and to spread any heat.
     from shapely.geometry import Polygon
@@ -456,7 +528,7 @@ def place_power(L, first_led_site):
     # which reach GND only through the back pour.
     zin = Polygon([A.T((oa[0] + x, oa[1] + y)) for x, y in ((0.9, -1.4), (9.5, -1.4), (9.5, 3.6), (0.9, 3.6))])
     z12 = Polygon([A.T((oa[0] + x, oa[1] + y)) for x, y in
-                   ((-11.0, 1.3), (-3.8, 1.3), (-3.8, -1.1), (-1.2, -1.1), (-1.2, 3.9), (-11.0, 3.9))])
+                   ((-11.0, 1.3), (-4.2, 1.3), (-4.2, 3.9), (-11.0, 3.9))])
     # The bus follows the arc from the regulator to J2.
     a0 = math.degrees(math.atan2(bus_world[0], -bus_world[1]))
     j2w = j2.pad(1)

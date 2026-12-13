@@ -22,7 +22,7 @@ The design, the dial and the maths are written up in the design doc,
 | Hands | Servo board running our firmware; both servos turn freely past one revolution. Next: link it to the screen board over ESP-NOW (plan in [`hands/README.md`](hands/README.md#link-to-the-screen-board-planned-esp-now)). |
 | Dial PCB | Generated (KiCad 9), DRC clean; LED-window test coupon ready to order |
 | LED board | Generated (KiCad 9, DRC clean): 102 LEDs and the 12 V → 5 V power hub, BOM and placement files for JLCPCB assembly; not ordered |
-| Power | One 12 V ≥ 3 A brick into the LED board, which feeds the servo board (12 V) and the screen (5 V) |
+| Power | Regulated 12 V brick into the LED board (2.5 A jack); revised generator adds a 2 A whole-clock eFuse. Feeds the servo board (12 V) and screen (5 V); see CHANGES-FOR-JES.md before regeneration/order |
 
 ## Hardware
 

@@ -6,6 +6,7 @@ layer and writes a .kicad_pcb by appending s-expressions to hardware/template.ki
 empty KiCad 9 board).
 """
 import math
+import os
 import pathlib
 import uuid
 
@@ -253,7 +254,19 @@ class Board:
 
 # ---- footprints, nets, tracks and pours (for boards with real parts) ---------------------------
 
-KICAD_FOOTPRINTS = pathlib.Path("/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints")
+def footprint_root():
+    """Explicit overrides take precedence; release scripts check the KiCad version."""
+    for key in ("KICAD_FOOTPRINT_DIR", "KICAD9_FOOTPRINT_DIR"):
+        if os.environ.get(key):
+            return pathlib.Path(os.environ[key]).expanduser()
+    for path in ("/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints",
+                 "/usr/share/kicad/footprints", "/usr/local/share/kicad/footprints"):
+        if pathlib.Path(path).is_dir():
+            return pathlib.Path(path)
+    raise FileNotFoundError("Set KICAD_FOOTPRINT_DIR to the KiCad 9 footprint library")
+
+
+KICAD_FOOTPRINTS = footprint_root()
 
 
 class Sym(str):

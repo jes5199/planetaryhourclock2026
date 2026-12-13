@@ -88,7 +88,10 @@ def main(bom_path, out_path):
     print(f"{'LCSC':10} {'footprint':52} {'turn':>5} {'offset (mm)':>16} {'worst pad err':>14}")
     for row in rows:
         lcsc, fp = row["LCSC Part #"], row["Footprint"]
-        d, tx, ty, err = fit(our_pads(fp), jlc_pads(lcsc))
+        fitted = fit(our_pads(fp), jlc_pads(lcsc))
+        if fitted is None or fitted[3] > 0.3:
+            raise ValueError(f"{lcsc}: JLC pad fit failed ({fitted}); inspect footprint/pin functions")
+        d, tx, ty, err = fitted
         result[lcsc] = dict(footprint=fp, turn=d, dx=round(tx, 4), dy=round(ty, 4), err=round(err, 3))
         flag = "  <-- pads don't match well" if err > 0.3 else ""
         if lcsc in OVERRIDES:

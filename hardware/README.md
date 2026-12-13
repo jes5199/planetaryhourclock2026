@@ -56,6 +56,11 @@ small registration errors don't show bare edges.
 
 ## LED board
 
+**Pending regeneration (review-fixes-20261213):** generator power changes are described in
+[`../CHANGES-FOR-JES.md`](../CHANGES-FOR-JES.md). The committed PCB/BOM still represent the
+previous design. Do not order them as the revised design; regenerate with the pinned KiCad 9
+toolchain, fill zones, review DRC and inspect the assembly preview first.
+
 Same outline, centre hole and standoff holes as the dial, sitting a few millimetres behind it.
 It takes the LED positions from `gen_dial.led_sites()`, so a window and its LED can't drift
 apart. Assembled by JLCPCB on **both sides**; 1.6 mm, black mask, ENIG (gold) finish, so it can
@@ -78,39 +83,52 @@ board's ESP32 antenna (both faces), since its radio links it to the screen board
 
 | Connector | Part | Pins | Goes to |
 | --- | --- | --- | --- |
-| J1 12V IN | SMD 5.5 × 2.1 mm DC jack, XKB DC-005-5A-2.0-SMT (C319134), rated 2.5 A (JLCPCB's data; the "5A" in the name is a series code) | centre +12 V, sleeve GND, switch GND | A regulated 12 V brick (2–3 A is plenty; a bigger one is fine, the jack limits what's drawn). At 6 o'clock, mouth 0.3 mm in from the board edge (so its corners don't overhang): the cord leaves the bottom of the clock |
+| J1 12V IN | SMD 5.5 × 2.1 mm DC jack, XKB DC-005-5A-2.0-SMT (C319134), rated 2.5 A (JLCPCB's data; the "5A" in the name is a series code) | centre +12 V, sleeve GND, switch GND | A regulated 12 V brick; revised U2 limits total draw to nominal 2 A (the jack rating itself is not a current limiter). At 6 o'clock, mouth 0.3 mm in from the board edge (so its corners don't overhang): the cord leaves the bottom of the clock |
 | J2 12V SERVO | JST XH 2-pin | 1 +12 V, 2 GND | The servo board's barrel jack: a short (10–15 cm, ≥ 22 AWG) lead with a 5.5 × 2.1 mm plug, centre + on pin 1. Use a right-angle plug: a straight one reaches nearly to this board's edge |
 | J3 5V SCREEN | JST XH 2-pin, just above the centre hole | 1 +5 V (≈4.7 V, through the SS14), 2 GND | The screen board's 5 V pin (2×14 header J1 pin 4, GND pin 6), wires straight up the centre post |
 | J4 LED DATA | HCTL HC-1.25-3PLT (C2845389), 1.25 mm (MX1.25 / PicoBlade-style) 3-pin, surface mount, vertical, on Molex 53398-0371's land pattern (Molex's own part had 6 in stock) | 1 nc, 2 GND, 3 data | The servo board's RGB-LED header H1 (5 V, GND, LED-OUT): a straight 1:1 cable; its 5 V pin lands on nc. Placed 10 mm (courtyard to board edge) past the servo board's left end (seen from the front), where H1's side-entry cable leaves (`J4_CLEAR`), assuming the servo board mounts with its ports, OLED and jacks facing out and its DC jack towards J2. Buzz the cable out: H1's pin-1 end isn't marked. H1 is a 1.25 mm MX1.25/PicoBlade-style header (Waveshare calls it "XH1.25"; checked 2026-11-18: its plug pulls straight out, no latch, so not JST GH), so a double-ended MX1.25 3-pin cable mates with both |
 
-**Power.** 12 V in → Q1, an AO4407A P-channel MOSFET wired as an "ideal diode" for reverse-polarity
-protection (drain to the jack, source to the rail, gate to GND through 100k: 13 mΩ, so ~0.05 W at
-2 A where a Schottky would drop 0.5 V and make 1 W; reversed, it stays off; its 25 V gate rating
-needs no zener) → a 13 V TVS (SMAJ13A) and 100 µF bulk
-capacitor, which damp the ring when a live brick is plugged in (the TVS clamps at 21.5 V at its
-  full rated pulse, above the regulator's 19 V limit, but hot-plug ringing into 100 µF is far
-  smaller than that pulse) → 12 V
-to the servo board, and to a TPS563201 buck (3 × 10 µF in, 4.7 µH, 3 × 22 µF out, 56k/10k: 5.07 V,
-up to 3 A) → 5 V for the LEDs and, through an SS14, the screen. EN is tied to VIN (both rated
-19 V). The regulator's GND pin and input capacitors drop through vias to a GND island on the
-front, right under the chip, so the input current loop is a few millimetres. The power path
-(jack → Q1 → J2) runs on copper pours. Pad connections to the pours: thermal relief on the
-front (the LEDs and their 0402 capacitors, so both ends of each heat evenly during reflow), solid
-for every part on the back (the power parts need the copper for current and heat). U1's GND pin
-also has two vias straight down to the front island.
+**Power (revised generator).** J1 is still rated **2.5 A continuous**. A regulated 12 V
+brick feeds Q1 (AO4407A reverse-polarity protection), then U2 (TPS26600PWPR, C544399).
+The eFuse limits the **whole clock**, both J2 and the buck, to nominal 2 A. Two 12k 1%
+resistors in parallel set that limit; allow about 2.15 A at the high estimated tolerance
+corner. MODE is grounded for active limiting and thermal-shutdown auto-retry. UVLO starts
+near 10.12 V; OVP cuts off near 14.28 V. The 100 nF dVdT capacitor gives about 10.4 ms
+nominal output ramp at 12 V. Actual controller capacitance/startup loading must be tested.
+A stalled hand can brown out/reset the entire clock: this design intentionally cannot supply
+the documented 5.4 A simultaneous servo-stall load. Firmware torque limits remain advisable.
 
-Things the hardware doesn't protect against, so the firmware must:
-- **Servo stall current.** Two STS3215s stalling draw ~2.7 A each, more than the jack's 2.5 A,
-  and through the jack. Set the servos' torque limit so a jammed hand can't
-  pull that. Normal running (hands moving slowly, LEDs mostly dim) is well under 1 A.
-- **Brightness.** The XL-2020 LEDs draw up to 5 mA per colour, so all 102 at full white is about
-  1.5 A, inside the regulator's 3 A. A firmware cap is still sensible (the screen and heat share
-  the budget), and the dial only ever lights a few LEDs brightly. Check the colour order (GRB for
-  WS2812B) when the firmware first drives them.
-- The SS14 on the screen feed exists because the screen board's 5 V header pin **is its USB
-  VBUS**: without it, plugging the screen board into a computer while the clock is powered would
-  connect this board's 5 V to the computer's USB port, and a computer alone would try to power
-  the LEDs.
+Q1 remains essential: U2's RTN, exposed pad and GND are tied together **only because Q1
+blocks reversed input**. Removing Q1 requires redesigning RTN and its supporting components.
+The 13 V SMAJ13A TVS is present on both the eFuse input and output. Their rated 21.5 V pulse
+clamp has margin below the new TPS54302's 28 V input operating limit (30 V absolute).
+It does not guarantee the servo rail stays below 14 V during regeneration. Scope hot-plug
+and braking transients, including supply/cable variations; a TVS short ahead of U2 is still
+an upstream fault requiring the external supply's protection.
+
+U1 is now TPS54302DDCR (C316459). Its **EN is floating**, using the internal pull-up;
+EN is NOT tied to 12 V (7 V absolute maximum). The regulator uses 10 µH
+MPL-AL5050-100 (C3222598), 75k/10k feedback (5.066 V nominal), a 100 pF feed-forward
+capacitor, three 10 µF input and three 22 µF output ceramics. Confirm effective output
+capacitance at bias is at least 30 µF and verify loop/load-step behavior. L1 is now 4.8 mm
+high; check the complete assembly envelope. Its 4.8 A rated/5.5 A saturation figures are
+vendor test conditions, not a measured enclosed-board temperature guarantee.
+
+The specified LED's 5 mA/channel and 0.5 mA IC current give **1.581 A typical** for 102
+full-white LEDs, not a guaranteed worst case. Reserve a provisional 20% LED margin
+(1.897 A), plus 0.5 A for the screen: about **2.40 A / 12.14 W on 5 V**. With 11.4 V
+input and 85% assumed buck efficiency, that consumes ~1.25 A of the input budget, leaving
+only ~0.55 A below a conservative 1.8 A operating ceiling for the controller/servos.
+This is a design envelope to validate, not a claim that the screen or supplied LEDs meet it.
+Confirm the exact LED revision and maximum current before ordering. A 12 mA/channel
+variant would exceed the 3 A regulator budget and must not be substituted. LED brightness
+control is not implemented by this board change.
+
+J3 is fed through D105 (SS14). This blocks screen USB power from feeding back into the LED
+rail. It does **not** by itself block externally supplied screen power from reaching a USB
+host if that module directly joins its header and USB VBUS: verify the screen's power path
+before connecting both supplies. The diode drop, screen voltage, and enclosed U1/U2/L1
+thermal performance need bench verification.
 
 **Data chain** (written to `leds/led-chain.csv` with each LED's angle): the servo board's two
 on-board LEDs come first, then here: rim LEDs 0–83 clockwise from the start of Sunday's slice
@@ -153,15 +171,14 @@ Before ordering:
   has changed it before. Odd back-side angles (U1 at 330°, Q1 at 258°) make a wrong
   convention obvious in the preview. Check especially: the LEDs (data out at the package's marked
   corner, which is the silk tick), U1's pin-1 dot, Q1's pin-1 dot (at its J2-side, inward corner; pin 4, the gate, is beside its 100k), the SMAJ13A's cathode band towards
-  the +12 V side, C111's + at the J2 side, and J2/J3's latches.
+  the +12 V side, C114's + at the J2 side, and J2/J3's latches.
 - Tell JLCPCB the LEDs are MSL 5 (bake before use) and ask for a reflow peak of 245 °C or less:
   the datasheet recommends 240 ± 5 °C for 6 s (260 °C is the absolute maximum), at most two
-  reflows, the second within 8 hours of the first and let them choose the reflow order: the back carries the heavy parts (the 11 mm jack, C111, L1), which shouldn't
+  reflows, the second within 8 hours of the first and let them choose the reflow order: the back carries the heavy parts (the 11 mm jack, C114, L1), which shouldn't
   hang upside down through a second pass.
-- Check stock (2026-11-18): LEDs C5349955 ~80k (listed by LCSC as "XL-2020RGBC-2812B"; its
-  datasheet says XL-2020RGBC-WS2812B), jack C319134 ~4.4k, inductor C408410 ~7k at JLCPCB (LCSC's
-  product page is broken; fallback Sunlord SWPA5040S4R7MT, C48496), 1.25 mm header C2845389 ~49k,
-  AO4407A C16072 ~9k, JST XH C158012 ~474k, TPS563201 ~4.3k. All extended parts.
+- Recheck stock for every part in the regenerated BOM, especially the new U1, U2 and L1
+  listed in `../CHANGES-FOR-JES.md`. The old November stock counts and 4.7 µH fallback
+  apply to the previous design, not this 10 µH regulator circuit.
 - A round board with parts near the edge may need JLCPCB's break-off rails for assembly. The rim
   LEDs' pads are 0.93 mm from the edge all the way round, so ask for tabs placed between parts,
   and none at 6 o'clock, where the DC jack's mouth is 0.3 mm in from the edge.
@@ -170,14 +187,22 @@ Before ordering:
   gears will be: move it (`J3_R`) if the gear train needs that space.
 - Measure the servo board's hole spacing with calipers (58 × 23 mm, from Waveshare's dimension
   drawing).
-- KiCad's DRC reports 0 errors and 0 unconnected; the only warnings are `lib_footprint_mismatch`,
-  because the generator strips the hidden silkscreen from the library footprints.
+- The previous committed board was reported DRC-clean. The revised generator has **not**
+  passed KiCad 9 DRC yet. The Linux scratch geometric check is not a replacement.
 
 ## Build
 
+Release baseline: **KiCad 9.0.6 and its matching 9.0.6 footprint library**, Python **3.12**,
+with the versions in `requirements.txt`. Scripts accept `KICAD_CLI`, `KICAD_PYTHON`
+(the interpreter containing `pcbnew`), and `KICAD_FOOTPRINT_DIR`; Mac and Linux default
+paths are discovered automatically. They refuse a mismatched KiCad/pcbnew release.
+Set `KICAD_RELEASE` only for a deliberate, fully revalidated toolchain upgrade.
+UUIDs still vary between builds; byte-identical PCB files are not promised.
+
+
 ```sh
 cd hardware
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python gen_dial.py      # -> dial/dial.kicad_pcb
 .venv/bin/python gen_coupon.py    # -> coupon/coupon.kicad_pcb
 ./render.sh dial/dial.kicad_pcb   # DRC + SVG + 3D render into out/ (uses KiCad 9's kicad-cli)

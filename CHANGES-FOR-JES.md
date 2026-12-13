@@ -1,0 +1,69 @@
+# LED power changes for jes — 2026-12-13
+
+Local branch: `review-fixes-20261213`. **Generator changes only; not ready to order.** The committed PCB and generated BOM/chain files have deliberately not been regenerated: this host has KiCad 7, while the design requires KiCad 9. Use the regenerated outputs together after the Mac checks below. Nothing was pushed, uploaded or ordered.
+
+## What changed
+
+**M1 — Whole-clock input current protection.** Q1 still provides reverse-polarity protection. Its source now feeds a separate `+12V_PRE` net, then new U2, TPS26600PWPR. Both J2 and the buck are on the eFuse output. The old copper path was split so neither the trace nor the local output pour bypasses U2. A three-via transition at each end takes the input link across the front; four ground vias cool U2's exposed pad.
+
+Two 12k 1% resistors in parallel set **2.0 A nominal**. A calculation using a conservative 6% IC error envelope plus resistor tolerance gives **2.141 A**, below J1's 2.5 A continuous rating; that envelope is an engineering estimate requiring verification, not a new TI specification. This deliberately rejects the documented **5.4 A two-servo stall** case. MODE is grounded for active current limiting followed by thermal shutdown/auto-retry. A jam may reset the whole clock. Normal operation should stay below about **1.8 A total input**; firmware torque limiting remains necessary for smooth operation. The input lead/jack and upstream TVS remain dependent on the brick's short-circuit protection for faults ahead of U2.
+
+UVLO is nominal **10.115 V rising**, OVP **14.28 V rising**, and the 100 nF dVdT capacitor gives a nominal **10.4 ms ramp at 12 V**. Resistor and comparator tolerances put estimated OVP rising around **13.77–14.97 V**, including 100 nA leakage allowance. Measure startup with the actual controller capacitors and loads. Q1 must remain: tying U2 RTN to system GND is valid here only because Q1 prevents reverse input. See [TI TPS2660 datasheet](https://www.ti.com/lit/ds/symlink/tps2660.pdf), pin functions and application sections.
+
+**M3 — Regulator transient margin.** U1 changes from TPS563201 to **TPS54302DDCR**, rated for 28 V operating input, 30 V absolute maximum. The 13 V TVS's rated 21.5 V pulse clamp now has **6.5 V operating / 8.5 V absolute-rating margin**, before wiring overshoot. A second SMAJ13A clamps U2's input, while the original protects the output. Scope actual spikes; these components do not make the assembly a 24 V-input product and do not guarantee the servos see <14 V during braking.
+
+The new buck has the same six pin functions but **EN is only 7 V absolute maximum**, so its former VIN connection is removed; its internal pull-up enables it. Feedback changes to 75k/10k for **5.066 V nominal**; a 100 pF feed-forward capacitor gives a **21.22 kHz zero**. Three 22 µF output capacitors remain; require at least **30 µF effective capacitance at bias**, then test stability/load steps. See [TI TPS54302 datasheet](https://www.ti.com/lit/ds/symlink/tps54302.pdf), especially ratings, EN and output-filter selection.
+
+**M2 — Board-side mitigation and explicit limits, not complete closure.** L1 becomes a 10 µH **MPL-AL5050-100**, appropriate for the new 400 kHz converter, with 43.5 mΩ maximum room-temperature DCR, 4.8 A typical thermal current and 5.5 A typical saturation current. It is **4.8 mm tall**. Its local footprint follows the manufacturer's 4.7 mm pad height, 4.5 mm outer span and 2 mm gap; pad centres use JLC's rounded ±1.63 mm. At 3 A load, 21.5 V input, minimum frequency, −20% inductance tolerance and an additional 30% inductance reduction, calculated peak is **4.192 A**. This is a design check, not an overload/short-circuit qualification; the buck's maximum current-limit peak can exceed the inductor's typical Isat. Check fault recovery and temperature. [MPS datasheet](https://www.monolithicpower.com/en/documentview/productdocument/index/version/2/document_type/Datasheet/lang/EN/sku/MPL-AL5050-100).
+
+The LED remains C5349955. **The supplier revision/current ambiguity is unresolved.** The updated hardware README distinguishes 1.581 A typical LED current from a guaranteed maximum. A provisional 20% LED margin plus 0.5 A screen allowance totals **2.397 A on 5 V**, about **12.14 W**. With 11.4 V input and assumed 85% efficiency, this consumes ~1.25 A of the input budget and leaves only ~0.55 A for controller/servos below the 1.8 A operating ceiling. Validate these allowances, or reduce brightness/change the power design. A 12 mA/channel LED variant is unacceptable here. No LED brightness driver exists in the hand firmware to cap trivially; no firmware behavior was changed.
+
+**S1 — Rebuild portability and checks.** Library paths are discovered on Mac/Linux and support `KICAD_FOOTPRINT_DIR`. Release scripts share `kicad_env.sh`, default to **KiCad 9.0.6**, and reject a CLI/pcbnew version mismatch. Python 3.12 and direct generator dependencies plus NumPy are pinned. The library must also be from 9.0.6; library contents are not hash-locked. A deliberate toolchain upgrade can set `KICAD_RELEASE`, but requires a fresh review. UUIDs are still random. `jlc.sh` now refills zones and stops on DRC errors before export; it resolves the input path before changing directories. `jlc_ref.py` stops on a missing/poor (>0.3 mm) pad fit instead of silently emitting a suspect CPL.
+
+## Parts to source
+
+JLC listings were checked on 2026-12-13. Listed does not mean stock is reserved; live quantity was not reliably available for every part. Recheck stock and exact manufacturer before ordering; do not substitute by footprint alone.
+
+| Change | Part / JLC code | Purpose |
+|---|---|---|
+| Replace U1 | [TPS54302DDCR — C316459](https://jlcpcb.com/partdetail/TexasInstruments-TPS54302DDCR/C316459) | 28 V / 3 A buck; Extended |
+| Add U2 | [TPS26600PWPR — C544399](https://jlcpcb.com/partdetail/TexasInstruments-TPS26600PWPR/C544399) | HTSSOP-16 exposed-pad eFuse; Extended |
+| Replace L1 | [MPL-AL5050-100 — C3222598](https://jlcpcb.com/partdetail/3785617-MPL_AL5050100/C3222598) | 10 µH inductor; Extended |
+| Replace R1; add UVLO upper resistor | [75k 1% — C25798](https://jlcpcb.com/partdetail/26541-0402WGF7502TCE/C25798) | Feedback and UVLO |
+| Add two ILIM resistors | [12k 1% — C25752](https://jlcpcb.com/partdetail/0402WGF1202TCE/C25752) | Parallel 6k effective; Basic |
+| Add C111 | [100 pF C0G — C1546](https://jlcpcb.com/partdetail/0402CG101J500NT/C1546) | Feedback feed-forward; Basic |
+| Additional existing part codes | C25744 (10k), C25741 (100k), C1525 (100 nF), C307331 (100 nF/50 V), C148214 (SMAJ13A) | Limiter dividers, ramp, input bypass and extra TVS |
+
+Reference numbers shift: **D103 input TVS, D104 output TVS, D105 screen Schottky; C111 feed-forward, C112 ramp, C113 input bypass, C114 bulk**. Read the new BOM after regeneration, not the old board's references. J2/J3 remain through-hole and need their assembly/hand-solder choice confirmed.
+
+## Checks completed here
+
+- Python 3.12.3 with the pinned requirements: scratch generation produced **239 parts / 119 nets**.
+- `check_led_power.py`: pin-function, rail-separation, current-setting and decoupling assertions passed; EN is unconnected and both servo and buck rails follow U2.
+- Independent scratch geometry sweep of all pads, tracks and vias found **0 different-net copper pairs within 0.19 mm**, using conservative rectangular bounds for rounded pads. This omits zones, courtyards, mask, silkscreen and KiCad connectivity; **it is not DRC**.
+- Downloaded JLC pad-centre fits for the six new part codes passed: L1 0.000 mm / 0°, U1 0.063 mm / 180°, U2 0.008 mm / 90°, passives ≤0.080 mm. These used installed KiCad 7 standard footprints for the scratch comparison; recheck with the release library.
+- Shell syntax and `git diff --check` passed. The release wrapper rejected installed KiCad 7 before modifying the board.
+- The committed `.kicad_pcb` files and generated CSVs remain unchanged. No KiCad 7-generated board is included in this branch.
+
+## What to do on the Mac
+
+Use the pinned KiCad application **and matching footprint library**. With a different installed release, deliberately select it with `KICAD_RELEASE` and treat the result as a toolchain change. These commands generate local files only:
+
+```sh
+cd hardware
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+nice -n 19 .venv/bin/python check_led_power.py
+nice -n 19 .venv/bin/python gen_leds.py
+./fill_zones.sh leds/leds.kicad_pcb
+mkdir -p out
+/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli pcb drc \
+  --severity-all -o out/leds-review-drc.txt leds/leds.kicad_pcb
+./jlc.sh leds/leds.kicad_pcb
+```
+
+Configure actual fabrication rules in the LED project first: the inherited template's zero minimum clearance/track width is insufficient as a release rule set. Inspect every error and warning, including unconnected items, ground/power islands, U2's exposed-pad thermal vias and new front-layer power track. There is still no schematic for ERC.
+
+After authorization to upload, inspect JLC's placement preview for **U1, U2 pin 1 and exposed pad, L1 land pattern, Q1, all diode bands, C114 polarity and connector latches**. The fitter checks pad centres; it cannot prove paste coverage or polarity. U2's supplier footprint exposed pad differs in size from the KiCad pad, so review stencil/paste explicitly. Specify Standard two-sided assembly, rails/fiducials and compatible LED moisture/reflow handling. Check L1 height, U2's passives and plugs against the selected 15 mm rear / 5 mm front Plan B stack.
+
+Before a production order: verify full-white LED revision/current, screen peak load and voltage after D105, all USB power combinations, eFuse startup/short/stall recovery, hot-plug and servo braking waveforms, buck load-step/ripple and U1/U2/L1/jack temperatures in the enclosure. The selected current limit is intentionally conservative; increasing it to accommodate stall current would invalidate J1's protection budget. **M2 and physical/assembly validation remain open.**
