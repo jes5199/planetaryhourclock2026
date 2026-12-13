@@ -9,7 +9,7 @@ if [ -z "${KICAD_CLI:-}" ]; then
     fi
 fi
 K=$KICAD_CLI
-KICAD_RELEASE=${KICAD_RELEASE:-9.0.6}
+KICAD_RELEASE=${KICAD_RELEASE:-9.0.9}
 actual_release=$("$K" version)
 if [ "$actual_release" != "$KICAD_RELEASE" ]; then
     echo "Expected KiCad $KICAD_RELEASE, found $actual_release. Use the pinned release and matching footprints." >&2

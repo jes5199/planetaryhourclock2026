@@ -13,3 +13,6 @@ __pycache__/
 backups/
 hardware/*/*.kicad_pro
 *.lck
+
+# Generated LED rules are copied from hardware/leds-fab.kicad_dru.
+hardware/leds/leds.kicad_dru

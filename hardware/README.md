@@ -56,10 +56,11 @@ small registration errors don't show bare edges.
 
 ## LED board
 
-**Pending regeneration (review-fixes-20261213):** generator power changes are described in
-[`../CHANGES-FOR-JES.md`](../CHANGES-FOR-JES.md). The committed PCB/BOM still represent the
-previous design. Do not order them as the revised design; regenerate with the pinned KiCad 9
-toolchain, fill zones, review DRC and inspect the assembly preview first.
+**Regenerated and filled with KiCad 9.0.9 (2026-12-13):** revised PCB/BOM and the
+[DRC report](leds/drc-report.txt) are committed. DRC has zero errors/unconnected pads and
+106 documented cosmetic library warnings; see [fab-rules.md](fab-rules.md).
+[Changes and remaining checks](../CHANGES-FOR-JES.md) include LED current measurement and
+JLC placement preview before ordering.
 
 Same outline, centre hole and standoff holes as the dial, sitting a few millimetres behind it.
 It takes the LED positions from `gen_dial.led_sites()`, so a window and its LED can't drift
@@ -187,17 +188,20 @@ Before ordering:
   gears will be: move it (`J3_R`) if the gear train needs that space.
 - Measure the servo board's hole spacing with calipers (58 × 23 mm, from Waveshare's dimension
   drawing).
-- The previous committed board was reported DRC-clean. The revised generator has **not**
-  passed KiCad 9 DRC yet. The Linux scratch geometric check is not a replacement.
+- KiCad 9 DRC passed with the warning dispositions in `fab-rules.md`; electrical bench
+  validation and JLC placement/paste preview remain outstanding.
 
 ## Build
 
-Release baseline: **KiCad 9.0.6 and its matching 9.0.6 footprint library**, Python **3.12**,
+Release baseline: **KiCad 9.0.9 and its matching 9.0.9 footprint library**, Python **3.12**,
 with the versions in `requirements.txt`. Scripts accept `KICAD_CLI`, `KICAD_PYTHON`
 (the interpreter containing `pcbnew`), and `KICAD_FOOTPRINT_DIR`; Mac and Linux default
 paths are discovered automatically. They refuse a mismatched KiCad/pcbnew release.
 Set `KICAD_RELEASE` only for a deliberate, fully revalidated toolchain upgrade.
 UUIDs still vary between builds; byte-identical PCB files are not promised.
+Linux with Docker: `nice -n 19 hardware/rebuild-leds-docker.sh` from the repository root
+after installing `requirements.txt` into `hardware/.venv`. This pins the KiCad image digest
+and cleans its temporary library extraction. See `fab-rules.md` for the LED rule profiles.
 
 
 ```sh

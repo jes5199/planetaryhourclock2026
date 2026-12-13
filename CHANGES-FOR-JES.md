@@ -1,10 +1,10 @@
 # LED power changes for jes — 2026-12-13
 
-Local branch: `review-fixes-20261213`. **Generator changes only; not ready to order.** The committed PCB and generated BOM/chain files have deliberately not been regenerated: this host has KiCad 7, while the design requires KiCad 9. Use the regenerated outputs together after the Mac checks below. Nothing was pushed, uploaded or ordered.
+The revised generator, **KiCad 9.0.9 regenerated/filled LED PCB**, BOM and DRC report are now on `main`. DRC: **0 errors, 0 unconnected pads; 106 documented cosmetic library warnings**. Gerbers, drills, BOM, chain CSV and the 239-part CPL were generated locally under ignored `hardware/out/leds-jlc/`. Nothing was uploaded to JLC or ordered. **LED current measurement and JLC placement preview remain required before ordering.** The dial and coupon are unaffected and were not regenerated.
 
 ## What changed
 
-**M1 — Whole-clock input current protection.** Q1 still provides reverse-polarity protection. Its source now feeds a separate `+12V_PRE` net, then new U2, TPS26600PWPR. Both J2 and the buck are on the eFuse output. The old copper path was split so neither the trace nor the local output pour bypasses U2. A three-via transition at each end takes the input link across the front; four ground vias cool U2's exposed pad.
+**M1 — Whole-clock input current protection.** Q1 still provides reverse-polarity protection. Its source now feeds a separate `+12V_PRE` net, then new U2, TPS26600PWPR. Both J2 and the buck are on the eFuse output. The old copper path was split so neither the trace nor the local output pour bypasses U2. A three-via transition at each end takes the input link across the front; four ground vias cool U2's exposed pad. KiCad 9 filling exposed ground pockets around the eFuse dividers/input bypass and the buck feedback divider. Explicit front-layer ground bridges and four additional ground vias now connect them.
 
 Two 12k 1% resistors in parallel set **2.0 A nominal**. A calculation using a conservative 6% IC error envelope plus resistor tolerance gives **2.141 A**, below J1's 2.5 A continuous rating; that envelope is an engineering estimate requiring verification, not a new TI specification. This deliberately rejects the documented **5.4 A two-servo stall** case. MODE is grounded for active current limiting followed by thermal shutdown/auto-retry. A jam may reset the whole clock. Normal operation should stay below about **1.8 A total input**; firmware torque limiting remains necessary for smooth operation. The input lead/jack and upstream TVS remain dependent on the brick's short-circuit protection for faults ahead of U2.
 
@@ -18,7 +18,7 @@ The new buck has the same six pin functions but **EN is only 7 V absolute maximu
 
 The LED remains C5349955. **The supplier revision/current ambiguity is unresolved.** The updated hardware README distinguishes 1.581 A typical LED current from a guaranteed maximum. A provisional 20% LED margin plus 0.5 A screen allowance totals **2.397 A on 5 V**, about **12.14 W**. With 11.4 V input and assumed 85% efficiency, this consumes ~1.25 A of the input budget and leaves only ~0.55 A for controller/servos below the 1.8 A operating ceiling. Validate these allowances, or reduce brightness/change the power design. A 12 mA/channel LED variant is unacceptable here. No LED brightness driver exists in the hand firmware to cap trivially; no firmware behavior was changed.
 
-**S1 — Rebuild portability and checks.** Library paths are discovered on Mac/Linux and support `KICAD_FOOTPRINT_DIR`. Release scripts share `kicad_env.sh`, default to **KiCad 9.0.6**, and reject a CLI/pcbnew version mismatch. Python 3.12 and direct generator dependencies plus NumPy are pinned. The library must also be from 9.0.6; library contents are not hash-locked. A deliberate toolchain upgrade can set `KICAD_RELEASE`, but requires a fresh review. UUIDs are still random. `jlc.sh` now refills zones and stops on DRC errors before export; it resolves the input path before changing directories. `jlc_ref.py` stops on a missing/poor (>0.3 mm) pad fit instead of silently emitting a suspect CPL.
+**S1 — Rebuild portability and checks.** Library paths are discovered on Mac/Linux and support `KICAD_FOOTPRINT_DIR`. Release scripts share `kicad_env.sh`, default to **KiCad 9.0.9**, and reject a CLI/pcbnew version mismatch. Python 3.12 and direct generator dependencies plus NumPy are pinned. The library must match the KiCad release. The Linux rebuild script pins the Docker image digest, including its libraries. A deliberate toolchain upgrade can set `KICAD_RELEASE`, but requires a fresh review. UUIDs are still random. `jlc.sh` now refills zones and stops on DRC errors before export; it resolves the input path before changing directories. `jlc_ref.py` stops on a missing/poor (>0.3 mm) pad fit instead of silently emitting a suspect CPL.
 
 ## Parts to source
 
@@ -38,16 +38,23 @@ Reference numbers shift: **D103 input TVS, D104 output TVS, D105 screen Schottky
 
 ## Checks completed here
 
-- Python 3.12.3 with the pinned requirements: scratch generation produced **239 parts / 119 nets**.
-- `check_led_power.py`: pin-function, rail-separation, current-setting and decoupling assertions passed; EN is unconnected and both servo and buck rails follow U2.
-- Independent scratch geometry sweep of all pads, tracks and vias found **0 different-net copper pairs within 0.19 mm**, using conservative rectangular bounds for rounded pads. This omits zones, courtyards, mask, silkscreen and KiCad connectivity; **it is not DRC**.
-- Downloaded JLC pad-centre fits for the six new part codes passed: L1 0.000 mm / 0°, U1 0.063 mm / 180°, U2 0.008 mm / 90°, passives ≤0.080 mm. These used installed KiCad 7 standard footprints for the scratch comparison; recheck with the release library.
-- Shell syntax and `git diff --check` passed. The release wrapper rejected installed KiCad 7 before modifying the board.
-- The committed `.kicad_pcb` files and generated CSVs remain unchanged. No KiCad 7-generated board is included in this branch.
+- Python 3.12.3 with pinned requirements and KiCad 9.0.9 libraries: **239 populated parts / 119 nets**. BOM and chain CSV regenerated; chain order/coordinates are unchanged. CSV line endings are normalized to LF.
+- `check_led_power.py` passed its pin/net, rail separation, current-setting and decoupling assertions. A separate check of U1/U2/J2/R2 pin nets in the filled PCB also passed. No schematic exists, so ERC/schematic parity is unavailable.
+- Filled **15 zones** with KiCad 9.0.9. Full DRC: **0 errors, 0 unconnected pads, 106 library-mismatch warnings, 0 exclusions**. See [hardware/leds/drc-report.txt](hardware/leds/drc-report.txt) and [fab rules and warning dispositions](hardware/fab-rules.md). These warnings are intentional silkscreen removal on C1–C102 and negligible coordinate rounding on D103–D105/C114.
+- Explicit JLC 2-layer/1 oz fabrication profiles are now copied by the generator before filling. Zero-minimum template rules are no longer used for the LED release.
+- All **21 JLC part-code pad fits** passed with the KiCad 9 library; worst residual 0.200 mm (SMAJ13A). U1 0.063 mm/180°, U2 0.008 mm/90°, L1 0.000 mm/0°. The fitter does not establish polarity or assembly-process suitability.
+- Exported nine Gerber layers, two drill files, BOM and **239 CPL placements** into `hardware/out/leds-jlc/`; these outputs remain ignored. The Gerber ZIP is not committed.
+- End-to-end rebuild uses the exact KiCad 9.0.9 Docker image digest recorded in `hardware/rebuild-leds-docker.sh`; temporary extracted libraries are removed. Heavy work runs at nice 19.
 
-## What to do on the Mac
+## Rebuild and remaining checks
 
-Use the pinned KiCad application **and matching footprint library**. With a different installed release, deliberately select it with `KICAD_RELEASE` and treat the result as a toolchain change. These commands generate local files only:
+Linux, with Docker and the pinned requirements installed into `hardware/.venv`:
+
+```sh
+nice -n 19 hardware/rebuild-leds-docker.sh
+```
+
+On the Mac, use **KiCad 9.0.9 and its matching libraries**. DRC and exports have already been done here; these commands reproduce them locally:
 
 ```sh
 cd hardware
@@ -56,13 +63,12 @@ python3.12 -m venv .venv
 nice -n 19 .venv/bin/python check_led_power.py
 nice -n 19 .venv/bin/python gen_leds.py
 ./fill_zones.sh leds/leds.kicad_pcb
-mkdir -p out
-/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli pcb drc \
-  --severity-all -o out/leds-review-drc.txt leds/leds.kicad_pcb
+nice -n 19 /Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli pcb drc \
+  --severity-all -o leds/drc-report.txt leds/leds.kicad_pcb
 ./jlc.sh leds/leds.kicad_pcb
 ```
 
-Configure actual fabrication rules in the LED project first: the inherited template's zero minimum clearance/track width is insufficient as a release rule set. Inspect every error and warning, including unconnected items, ground/power islands, U2's exposed-pad thermal vias and new front-layer power track. There is still no schematic for ERC.
+Inspect the board visually on the Mac, particularly U2's exposed pad/paste and thermal vias, the new front-layer return bridges and the power path. Re-running the build may change UUIDs; review any change in DRC categories/counts rather than treating a large textual PCB diff as a geometry change.
 
 After authorization to upload, inspect JLC's placement preview for **U1, U2 pin 1 and exposed pad, L1 land pattern, Q1, all diode bands, C114 polarity and connector latches**. The fitter checks pad centres; it cannot prove paste coverage or polarity. U2's supplier footprint exposed pad differs in size from the KiCad pad, so review stencil/paste explicitly. Specify Standard two-sided assembly, rails/fiducials and compatible LED moisture/reflow handling. Check L1 height, U2's passives and plugs against the selected 15 mm rear / 5 mm front Plan B stack.
 

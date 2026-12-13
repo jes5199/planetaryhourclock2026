@@ -20,6 +20,7 @@ Run:  .venv/bin/python gen_leds.py && ../hardware/fill_zones.sh leds/leds.kicad_
 import csv
 import math
 import pathlib
+import shutil
 
 from shapely import affinity
 from shapely.ops import unary_union
@@ -389,6 +390,12 @@ def place_input_limiter(L):
     E.track([u.pad(12), (-11.5, u.pad(12)[1]), cdv.pad(1)], "EF_DVDT", 0.2)
     ci = E.add(C100N_50V, "C", (-23, 55.5), nets={"1": "+12V_PRE", "2": "GND"})
     E.track([ci.pad(1), (-24.5, 55.5)], "+12V_PRE", 0.3)
+    # The PRE/divider routing encloses two ground pockets. Stitch both to the
+    # main return over the front, rather than depending on a disconnected pour.
+    for p in ((-24, 51.8), ci.pad(2), (-27, 51.8)):
+        E.via(p, "GND")
+    E.track([uvbot.pad(1), (-24, 51.8)], "GND", 0.3)
+    L.track([(-27, 51.8), (-24, 51.8), ci.pad(2)], "GND", 0.5, "F.Cu")
     # Clamp the eFuse input too; output TVS remains for servo/cable energy.
     tvsi = E.add(TVS, "D", (-16, 60), nets={"1": "+12V_PRE", "2": "GND"})
     E.track([tvsi.pad(1), (-20, 60), (-20, 57.8)], "+12V_PRE", 0.8)
@@ -462,6 +469,13 @@ def place_power(L, first_led_site):
     vtop = (P(rtop, 2)[0] + 0.84, P(rtop, 2)[1])
     B.via(vtop, "+5V")
     B.track([P(rtop, 2), vtop], "+5V", 0.3)
+
+    # FB routing cuts R2's ground off from the back pour. Return through the
+    # front ground island, with the via outside the feedback copper.
+    rgnd = at(4.7, 0.1)
+    B.via(rgnd, "GND")
+    B.track([P(rbot, 2), rgnd], "GND", 0.3)
+    L.track([B.T(rgnd), B.T(at(2.5, 0.1))], "GND", 0.4, "F.Cu")
 
     # Feed-forward zero with the TPS54302's internally compensated current-mode loop.
     # 75k/10k -> 5.066 V; 100 pF gives a 21.2 kHz zero (75pF/100k reference design equivalent).
@@ -638,7 +652,7 @@ def write_bom(L, path):
         key = (p.value, f"{p.lib}:{p.name}", p.lcsc)
         groups.setdefault(key, []).append(p.ref)
     with open(path, "w", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(["Comment", "Designator", "Footprint", "LCSC Part #"])
         for (value, fp, lcsc), refs in sorted(groups.items(), key=lambda kv: kv[1][0]):
             refs.sort(key=lambda r: (r.rstrip("0123456789"), int(r[len(r.rstrip("0123456789")):] or 0)))
@@ -688,10 +702,12 @@ def main():
     board_zone(b, z["v12"], "B.Cu", L.nets["+12V"], priority=1)   # relief for J2 (hand-soldered); SMD pads override to solid
 
     OUT.parent.mkdir(exist_ok=True)
+    for suffix in (".kicad_pro", ".kicad_dru"):
+        shutil.copyfile(HERE / ("leds-fab" + suffix), OUT.with_suffix(suffix))
     write_with_nets(b, L.nets, OUT, core_mm=1.51)
     write_bom(L, OUT.parent / "leds-bom.csv")
     with open(OUT.parent / "led-chain.csv", "w", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(["chain index", "kind", "index", "angle_deg", "radius_mm"])
         for n, s in enumerate(chain):
             w.writerow([n, s["kind"], s["i"], f"{s['angle'] % 360:.2f}", f"{s['r']:.2f}"])
