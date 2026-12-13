@@ -22,7 +22,13 @@ The design, the dial and the maths are written up in the design doc,
 | Hands | Servo board running our firmware; both servos turn freely past one revolution. Next: link it to the screen board over ESP-NOW (plan in [`hands/README.md`](hands/README.md#link-to-the-screen-board-planned-esp-now)). |
 | Dial PCB | Generated (KiCad 9), DRC clean; LED-window test coupon ready to order |
 | LED board | Generated (KiCad 9, DRC clean): 102 LEDs and the 12 V → 5 V power hub, BOM and placement files for JLCPCB assembly; not ordered |
-| Power | Regulated 12 V brick into the LED board (2.5 A jack); revised generator adds a 2 A whole-clock eFuse. Feeds the servo board (12 V) and screen (5 V); see CHANGES-FOR-JES.md before regeneration/order |
+| Power | Regulated 12 V brick into the LED board (2.5 A jack); revised generator adds a 2 A whole-clock eFuse. Feeds the servo board (12 V) and screen (5 V); see CHANGES-FOR-JES.md before ordering |
+
+**LED power requirement (M2 open):** any driver must enforce a global output budget of
+**≤1.5 A total across all 102 LEDs**, calculated using 12 mA per colour channel plus logic
+current. Normal commands must not bypass it. **No LED-chain driver or firmware cap exists
+in this checkout yet.** See the [power-budget requirement](hardware/README.md) and
+[remaining validation](CHANGES-FOR-JES.md); bench current measurement is still required.
 
 ## Hardware
 

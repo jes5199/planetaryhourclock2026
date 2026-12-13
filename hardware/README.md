@@ -115,15 +115,26 @@ capacitance at bias is at least 30 µF and verify loop/load-step behavior. L1 is
 high; check the complete assembly envelope. Its 4.8 A rated/5.5 A saturation figures are
 vendor test conditions, not a measured enclosed-board temperature guarantee.
 
-The specified LED's 5 mA/channel and 0.5 mA IC current give **1.581 A typical** for 102
-full-white LEDs, not a guaranteed worst case. Reserve a provisional 20% LED margin
-(1.897 A), plus 0.5 A for the screen: about **2.40 A / 12.14 W on 5 V**. With 11.4 V
-input and 85% assumed buck efficiency, that consumes ~1.25 A of the input budget, leaving
-only ~0.55 A below a conservative 1.8 A operating ceiling for the controller/servos.
-This is a design envelope to validate, not a claim that the screen or supplied LEDs meet it.
-Confirm the exact LED revision and maximum current before ordering. A 12 mA/channel
-variant would exceed the 3 A regulator budget and must not be substituted. LED brightness
-control is not implemented by this board change.
+**LED current ceiling requirement: ≤1.5 A total for all 102 LEDs**, using the conservative
+**12 mA per colour channel** case, including logic current. Any driver must enforce a
+**global budget limiter at the final output**, after colour/brightness transforms and for
+every command, animation and test pattern. A per-pixel limit alone is insufficient; normal
+commands must not bypass or raise the total budget.
+
+The supplier documents conflict: 5 mA/channel plus 0.5 mA IC current gives **1.581 A typical**
+at full white, while the 12 mA/channel case gives **3.723 A**. Neither resolves the supplied
+reel's guaranteed maximum; see [the review's sources](../REVIEW-LEDS.md). For the limiter's
+model, reserve 102 × 0.5 mA = 51 mA for logic and limit the sum of RGB channel values to
+`floor((1500 - 51) * 255 / 12) = 30791`. Proportional scaling with downward rounding
+makes full white at most 100/255 per channel, about **1.491 A total**. Literal 40% brightness
+(102/255) would be about 1.520 A including logic, so is slightly too high.
+
+**M2 remains open: no LED-chain driver or firmware enforcement exists in this checkout.**
+`hands/src/main.cpp` controls servos only; `firmware/` controls the AMOLED. The cap above is a
+requirement, not an implemented protection. A future capped 1.5 A LED budget plus the
+provisional 0.5 A screen allowance would total 2.0 A on the 5 V rail. Confirm LED revision,
+full-white current, screen peaks and enclosed-board temperatures before ordering or treating
+that budget as validated. An uncapped 12 mA/channel variant exceeds the regulator budget.
 
 J3 is fed through D105 (SS14). This blocks screen USB power from feeding back into the LED
 rail. It does **not** by itself block externally supplied screen power from reaching a USB
