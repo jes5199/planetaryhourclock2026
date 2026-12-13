@@ -24,11 +24,12 @@ The design, the dial and the maths are written up in the design doc,
 | LED board | Generated (KiCad 9, DRC clean): 102 LEDs and the 12 V → 5 V power hub, BOM and placement files for JLCPCB assembly; not ordered |
 | Power | Regulated 12 V brick into the LED board (2.5 A jack); revised generator adds a 2 A whole-clock eFuse. Feeds the servo board (12 V) and screen (5 V); see CHANGES-FOR-JES.md before ordering |
 
-**LED power requirement (M2 open):** any driver must enforce a global output budget of
-**≤1.5 A total across all 102 LEDs**, calculated using 12 mA per colour channel plus logic
-current. Normal commands must not bypass it. **No LED-chain driver or firmware cap exists
-in this checkout yet.** See the [power-budget requirement](hardware/README.md) and
-[remaining validation](CHANGES-FOR-JES.md); bench current measurement is still required.
+**LED firmware:** `hands/` now drives the controller's LED-out JST and the 102 clock LEDs,
+with a **1.5 A modeled global current ceiling** using 12 mA per channel plus logic current.
+All LEDs start off; serial `led` commands exercise them. Enforcement is implemented in the
+firmware source but has **not been flashed or bench-validated** here. M2 still needs current
+measurement and thermal validation. See [driver/commands](hands/README.md) and
+[remaining checks](CHANGES-FOR-JES.md).
 
 ## Hardware
 

@@ -4,8 +4,8 @@ Runs on the Waveshare [Servo Driver with ESP32](https://www.waveshare.com/Servo-
 (an original ESP32, 4 MB flash, CP2102 USB serial) and drives the clock's two hands with Feetech
 STS3215 serial bus servos (12 V version).
 
-Status: a serial console for finding and exercising servos. Taking the hand angles from the
-screen board comes next.
+Status: a serial console for exercising servos and the 102-LED clock board. Taking hand
+angles and LED state from the screen board over ESP-NOW comes next.
 
 ## Power
 
@@ -14,12 +14,51 @@ The board passes this voltage straight to the servo port. USB alone runs the ESP
 finds nothing without the barrel jack. A 10 V brick works with the 12 V servos (they read ~9.9 V
 and accept 4–14 V), with a little less torque than at 12 V.
 
+## Clock LEDs and current limit
+
+GPIO23 drives **104 addressable pixels**: the controller's two onboard LEDs, kept dark,
+then H1 LED-out → LED-board J4 → D1–D102. J4 uses data/GND; its 5 V pin is unconnected.
+The LED board supplies its own LED power. This follows the
+[Waveshare schematic](https://files.waveshare.com/wiki/Servo-Driver-with-ESP32/Servo_Driver_with_ESP32.pdf)
+and [manual, GPIO23 on p. 22](https://files.waveshare.com/upload/d/d4/Servo_Driver_with_ESP32_User_Manual.pdf).
+JLC assembles the LEDs and decouplers; they remain included in the assembly BOM/CPL.
+
+**All LEDs are commanded off at boot.** `led all 255 255 255` requests white, `led off`
+clears the frame, and `led 0 255 0 0` sets the first clock LED red without changing the
+other requested pixels. Logical indices follow `hardware/leds/led-chain.csv`: rim 0–83
+(matches the screen's `dayRingLed`), star points 84–90, corners 91–97, compass 98–101.
+Logical LED n is D(n+1), transmitted at wire index n+2. Within each group use the CSV's
+chain order, not its separate geometric `index` column.
+
+`lib/led_budget/src/led_budget.h` defines **`kLedCurrentLimitMa = 1500`** for the 102
+external LEDs. The supplier documents disagree between 5 mA/channel typical and a
+12 mA/channel case; the limiter uses **12 mA/channel plus 51 mA logic reserve** (see
+[review sources](../REVIEW-LEDS.md)). It scales the sum of all RGB bytes proportionally
+and rounds down. Full white becomes 100/255 per channel, modeled at 1.491 A including
+logic. Sparse patterns can retain full intensity. This is a PWM-average current model,
+not a measured instantaneous-current clamp; measure the actual LED reel and load transients.
+The onboard LEDs' dark-state logic load belongs to the servo controller's separate budget.
+
+Every hardware write goes through this final limiter; commands cannot change its ceiling
+or access the NeoPixel object. Requested colours remain intact so dimming does not compound.
+Future animation/gamma/brightness processing must happen **before** `limitedOutput`.
+Firmware enforcement is implemented, but it must be flashed to take effect. No device was
+flashed during development. LED current, screen load and enclosed temperatures still need
+bench validation; the screen-to-hands lighting protocol remains unimplemented.
+
 ## Build and flash
 
 ```sh
 cd hands
-~/.platformio/penv/bin/pio run -t upload --upload-port /dev/cu.usbserial-0001
+~/.platformio/penv/bin/pio test -e native
+~/.platformio/penv/bin/pio run -e servodriver -j 2
+~/.platformio/penv/bin/pio run -e servodriver -t upload --upload-port /dev/cu.usbserial-0001
 ```
+
+Validated with PlatformIO Core 6.2.0, the pinned pioarduino 55.03.312-1 / Arduino-ESP32
+3.3.12 platform, and Adafruit NeoPixel 1.12.5. The native limiter suite has four tests,
+including 10,000 mixed-colour frames. The ESP32 release build passed; flashing and physical
+current/colour-order checks remain to be done.
 
 Uploads run at 115200 baud: faster transfers came back corrupted on this board.
 
@@ -30,6 +69,9 @@ The command list prints at boot, followed by a scan of the servo bus.
 | Command | Does |
 | --- | --- |
 | `help` | List the commands |
+| `led off` | Clear all clock LEDs; also the boot state |
+| `led all <r> <g> <b>` | Fill the clock LEDs; RGB 0–255, globally current-limited |
+| `led <index> <r> <g> <b>` | Set logical LED 0–101, then apply the global limit to the whole frame |
 | `scan` | Ping every servo ID (0–253) and list the ones that answer |
 | `info <id>` | One line of JSON: position, speed, load, current, voltage, temperature, mode, torque, limits |
 | `move <id> <pos> [speed]` | Go to a position, 0–4095 per turn, at a speed in steps/s (default 1000) |
@@ -91,8 +133,10 @@ DATA, plus GND; never connect the port's 6–12 V pin. The screen board then ans
 servo (say ID 200) when this board polls it. DATA is 3.3 V logic (pulled up to 3.3 V on this board),
 but the servos' reply level isn't documented, hence the resistor.
 
-**Power, later:** this board's 3-pin XH 1.25 header (5 V, GND, LED data) could feed the screen
-board's USB_5V pin on its 2×14 header, so one brick runs the whole clock.
+**Clock power:** the LED board is the power hub: J2 supplies the servo controller at 12 V,
+and J3 supplies the screen through D105. The controller's LED-out header carries data/GND
+to J4; its 5 V contact is unconnected on the LED board. See `hardware/README.md` for budgets
+and USB backfeed checks.
 
 ## Stock firmware
 

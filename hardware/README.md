@@ -129,12 +129,14 @@ model, reserve 102 × 0.5 mA = 51 mA for logic and limit the sum of RGB channel 
 makes full white at most 100/255 per channel, about **1.491 A total**. Literal 40% brightness
 (102/255) would be about 1.520 A including logic, so is slightly too high.
 
-**M2 remains open: no LED-chain driver or firmware enforcement exists in this checkout.**
-`hands/src/main.cpp` controls servos only; `firmware/` controls the AMOLED. The cap above is a
-requirement, not an implemented protection. A future capped 1.5 A LED budget plus the
-provisional 0.5 A screen allowance would total 2.0 A on the 5 V rail. Confirm LED revision,
-full-white current, screen peaks and enclosed-board temperatures before ordering or treating
-that budget as validated. An uncapped 12 mA/channel variant exceeds the regulator budget.
+**M2 firmware mitigation is now implemented in `hands/`:** every GPIO23 LED output goes
+through the global limiter, and normal commands cannot raise or bypass it. The two controller
+LEDs stay dark, followed by D1–D102 in CSV order; all start off. See
+[driver commands and build instructions](../hands/README.md). This firmware has not been
+flashed or bench-validated here. With the provisional 0.5 A screen allowance, the capped
+model totals 2.0 A on the 5 V rail. Confirm LED revision/current, load transients, screen
+peaks and enclosed temperatures before treating that budget as validated. M2's bench
+validation remains open; JLC still assembles all LEDs and their decouplers.
 
 J3 is fed through D105 (SS14). This blocks screen USB power from feeding back into the LED
 rail. It does **not** by itself block externally supplied screen power from reaching a USB

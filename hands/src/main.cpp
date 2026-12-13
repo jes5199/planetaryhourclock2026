@@ -6,6 +6,7 @@
 #include <Arduino.h>
 
 #include "sts.h"
+#include "clock_leds.h"
 
 namespace {
 
@@ -32,7 +33,10 @@ const char kHelp[] =
     "  limits <id> <min> <max>   angle limits, 0-4095 (factory 0 4095); 0 0 removes them, which\n"
     "                            step mode needs to go past one turn; saved in the servo\n"
     "  turn <id> <turns> [speed] step mode only: rotate by whole or fractional turns (+ or -, up to\n"
-    "                            about 8), speed in steps/s (default 1000)\n";
+    "                            about 8), speed in steps/s (default 1000)\n"
+    "  led off                   all 102 clock LEDs off (also off at boot)\n"
+    "  led all <r> <g> <b>        fill all LEDs; RGB 0-255, globally current-limited\n"
+    "  led <index> <r> <g> <b>    set logical LED 0-101; rim/dayRingLed = 0-83\n";
 
 void reply(bool ok, const char* fmt, ...) {
   char buf[256];
@@ -156,12 +160,48 @@ void cmdWatch(int id, int seconds) {
   reply(true, "watch done");
 }
 
+bool parseUnsigned(const char* text, unsigned max, unsigned& value) {
+  if (!*text) return false;
+  unsigned n = 0;
+  for (const char* p = text; *p; ++p) {
+    if (*p < '0' || *p > '9') return false;
+    n = n * 10 + unsigned(*p - '0');
+    if (n > max) return false;  // max <= 255, so no overflow before this check
+  }
+  value = n;
+  return true;
+}
+
+void cmdLed(int argc, char** argv) {
+  if (argc == 2 && !strcmp(argv[1], "off")) {
+    const bool ok = clockled::fill({});
+    return reply(ok, ok ? "LEDs off" : "LED driver unavailable");
+  }
+  unsigned r, g, b, index;
+  if (argc != 5 || !parseUnsigned(argv[2], 255, r) ||
+      !parseUnsigned(argv[3], 255, g) || !parseUnsigned(argv[4], 255, b))
+    return reply(false, "use led off | led all <r> <g> <b> | led <0-101> <r> <g> <b>; RGB 0-255");
+  const clockled::Rgb colour{uint8_t(r), uint8_t(g), uint8_t(b)};
+  bool ok;
+  if (!strcmp(argv[1], "all")) ok = clockled::fill(colour);
+  else if (parseUnsigned(argv[1], clockled::kLedCount - 1, index))
+    ok = clockled::setPixel(index, colour);
+  else return reply(false, "LED index must be 0-101");
+  if (!ok) return reply(false, "LED driver unavailable");
+  reply(true, "LED frame updated (global %lu mA modeled ceiling)",
+        static_cast<unsigned long>(clockled::kLedCurrentLimitMa));
+}
+
 void handle(char* line) {
-  char* argv[5] = {};
+  char* argv[6] = {};
   int argc = 0;
-  for (char* tok = strtok(line, " \t"); tok && argc < 5; tok = strtok(nullptr, " \t")) argv[argc++] = tok;
+  for (char* tok = strtok(line, " \t"); tok && argc < 6; tok = strtok(nullptr, " \t")) argv[argc++] = tok;
   if (argc == 0) return;
   const char* cmd = argv[0];
+  if (!strcmp(cmd, "led")) {
+    cmdLed(argc, argv);
+    return;
+  }
   const int a1 = argc > 1 ? atoi(argv[1]) : -1;
   if (!strcmp(cmd, "help") || !strcmp(cmd, "?")) {
     Serial.print(kHelp);
@@ -192,6 +232,7 @@ void handle(char* line) {
 
 void setup() {
   Serial.begin(115200);
+  if (!clockled::begin()) reply(false, "LED driver initialization failed");
   bus.begin(Serial2, kServoRx, kServoTx);
   delay(200);
   Serial.print(kHelp);

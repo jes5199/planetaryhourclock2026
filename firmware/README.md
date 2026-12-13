@@ -3,6 +3,10 @@
 Firmware for the centre screen, a Waveshare ESP32-S3-Touch-AMOLED-1.43 (ESP32-S3R8, 466×466
 round AMOLED, FT3168 touch, PCF85063 RTC). Built with PlatformIO, Arduino-ESP32 3.3 and LVGL 8.3.
 
+The physical 102-LED chain is driven by the servo controller's [`hands/`](../hands/README.md)
+firmware, with a final-output current limiter and serial test commands. Its rim indices 0–83
+match this firmware's `dayRingLed`; transmitting that state over ESP-NOW is still planned.
+
 ## What it does
 
 **Time maths.** Sunrise and sunset are computed on the board (NOAA equations) for the clock's
