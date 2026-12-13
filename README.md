@@ -25,7 +25,8 @@ The design, the dial and the maths are written up in the design doc,
 | Power | Regulated 12 V brick into the LED board (2.5 A jack); revised generator adds a 2 A whole-clock eFuse. Feeds the servo board (12 V) and screen (5 V); see CHANGES-FOR-JES.md before ordering |
 
 **LED firmware:** `hands/` now drives the controller's LED-out JST and the 102 clock LEDs,
-with a **1.5 A modeled global current ceiling** using 12 mA per channel plus logic current.
+with a **1.5 A modeled global current ceiling** using the selected OPSCO SK6805-EC20’s 5 mA per channel plus logic current
+(full white limited to 241/255; bench validation remains required).
 All LEDs start off; serial `led` commands exercise them. Enforcement is implemented in the
 firmware source but has **not been flashed or bench-validated** here. M2 still needs current
 measurement and thermal validation. See [driver/commands](hands/README.md) and

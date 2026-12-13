@@ -115,19 +115,16 @@ capacitance at bias is at least 30 µF and verify loop/load-step behavior. L1 is
 high; check the complete assembly envelope. Its 4.8 A rated/5.5 A saturation figures are
 vendor test conditions, not a measured enclosed-board temperature guarantee.
 
-**LED current ceiling requirement: ≤1.5 A total for all 102 LEDs**, using the conservative
-**12 mA per colour channel** case, including logic current. Any driver must enforce a
-**global budget limiter at the final output**, after colour/brightness transforms and for
-every command, animation and test pattern. A per-pixel limit alone is insufficient; normal
-commands must not bypass or raise the total budget.
+**LED current ceiling: 1.5 A modeled total for all 102 LEDs**, including logic.
+The selected OPSCO SK6805-EC20 (C2890036) has a documented **5 mA/channel typical**
+model; see [the chosen revision, footprint and assembly checks](led-part.md).
+Any driver must enforce a **global budget limiter at the final output**, after transforms,
+for every command, animation and test pattern. Normal commands cannot bypass it.
 
-The supplier documents conflict: 5 mA/channel plus 0.5 mA IC current gives **1.581 A typical**
-at full white, while the 12 mA/channel case gives **3.723 A**. Neither resolves the supplied
-reel's guaranteed maximum; see [the review's sources](../REVIEW-LEDS.md). For the limiter's
-model, reserve 102 × 0.5 mA = 51 mA for logic and limit the sum of RGB channel values to
-`floor((1500 - 51) * 255 / 12) = 30791`. Proportional scaling with downward rounding
-makes full white at most 100/255 per channel, about **1.491 A total**. Literal 40% brightness
-(102/255) would be about 1.520 A including logic, so is slightly too high.
+Reserve 102 × 0.5 mA = 51 mA for logic and limit the RGB-byte sum to
+`floor((1500 - 51) * 255 / 5) = 73899`. Proportional scaling and downward rounding
+make full white **241/255 (94.51% PWM), about 1.497 A total** versus 1.581 A uncapped.
+These are typical-current calculations, not guaranteed maxima or instantaneous limits.
 
 **M2 firmware mitigation is now implemented in `hands/`:** every GPIO23 LED output goes
 through the global limiter, and normal commands cannot raise or bypass it. The two controller
@@ -154,24 +151,23 @@ points 6 and 0, which the chain jumps through the back), and comes in to LED 0's
 
 **Parts not in KiCad's library** live in `footprints/jlc.pretty` (`kicadart.Part` looks there
 first):
-- The LEDs: XINGLIGHT XL-2020RGBC-WS2812B (C5349955), a WS2812B-protocol LED in the 2020 package,
-  because Worldsemi's own WS2812B-2020 (C965555) was out of stock. Footprint drawn from its
-  datasheet's recommended pattern and numbered like KiCad's WS2812B-2020 (1 DO, 2 GND, 3 DI,
-  4 VDD), which is its datasheet top view turned 180°.
+- The LEDs: OPSCO SK6805-EC20 (C2890036), using the 2025 Rev A1 numbering:
+  1 GND, 2 DIN, 3 VDD, 4 DOUT. The local recommended land pattern is rotated 90°
+  from the datasheet top view; see [LED selection and orientation](led-part.md).
 - The DC jack: imported from JLCPCB's part data with easyeda2kicad (in the venv:
   `.venv/bin/easyeda2kicad --footprint --3d --lcsc_id C319134 --output footprints/jlc`),
   converted with `kicad-cli fp upgrade`, pads set from XKB's drawing (rev A1, 2025-07-19). Its
   3D model doesn't show in KiCad's render.
 
 **Placement file.** JLCPCB places its *own* library footprint for each part, and those often
-differ from KiCad's: the LEDs and the regulator have pin 1 in the opposite corner (180°), and
+differ from KiCad's: the selected LED reference needs a 270° fit and the regulator 180°, while
 connectors are centred where KiCad puts pin 1 at the origin. `jlc_ref.py` downloads JLCPCB's
 footprint for every LCSC part (easyeda2kicad, cached in `out/jlc-ref/`), matches its pads to ours,
 and records the turn and offset; `cpl.py` (KiCad's Python) writes the CPL from the board with those
 corrections. Most need 0° or 180°; the SO-8 FET needs 90°. `jlc_ref.py` has an override table
 for parts whose JLCPCB pad numbers don't follow their polarity marks (an earlier SS54 numbered
 its cathode end "2"; matching by number would have put it in backwards). A check that places JLCPCB's footprints by the
-finished CPL lands every pad on ours (within 0.03 mm for the LEDs, 0.2 mm for the regulator and
+finished CPL lands every pad on ours (within 0.05 mm for the LEDs, 0.2 mm for the regulator and
 diodes, where the two libraries' pads differ in size).
 
 **Reviewed** (2026-11-18) eight times by independent agents against the datasheets: pinouts,
@@ -183,13 +179,12 @@ Before ordering:
   The CPL is corrected to JLCPCB's footprints, but the back side relies on the mirrored
   convention (180° − angle) that kicad-jlcpcb-tools and KiBot use; JLCPCB doesn't document it and
   has changed it before. Odd back-side angles (U1 at 330°, Q1 at 258°) make a wrong
-  convention obvious in the preview. Check especially: the LEDs (data out at the package's marked
-  corner, which is the silk tick), U1's pin-1 dot, Q1's pin-1 dot (at its J2-side, inward corner; pin 4, the gate, is beside its 100k), the SMAJ13A's cathode band towards
+  convention obvious in the preview. Check especially: the LEDs (GND pin 1 at the silk tick, and DIN/DOUT orientation), U1's pin-1 dot, Q1's pin-1 dot (at its J2-side, inward corner; pin 4, the gate, is beside its 100k), the SMAJ13A's cathode band towards
   the +12 V side, C114's + at the J2 side, and J2/J3's latches.
-- Tell JLCPCB the LEDs are MSL 5 (bake before use) and ask for a reflow peak of 245 °C or less:
-  the datasheet recommends 240 ± 5 °C for 6 s (260 °C is the absolute maximum), at most two
-  reflows, the second within 8 hours of the first and let them choose the reflow order: the back carries the heavy parts (the 11 mm jack, C114, L1), which shouldn't
-  hang upside down through a second pass.
+- Specify the selected OPSCO sheet's MSL4 handling and have JLC confirm its moisture
+  and reflow process for two-sided assembly; see [part and revision](led-part.md).
+  Let them choose reflow order: the back carries heavy parts (the 11 mm jack, C114, L1)
+  that should not hang upside down through a second pass.
 - Recheck stock for every part in the regenerated BOM, especially the new U1, U2 and L1
   listed in `../CHANGES-FOR-JES.md`. The old November stock counts and 4.7 µH fallback
   apply to the previous design, not this 10 µH regulator circuit.

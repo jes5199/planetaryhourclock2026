@@ -5,7 +5,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(dirname "$HERE")
 cd "$REPO"
 IMAGE=kicad/kicad@sha256:e638b79b0321f29395a5b783e94bb9f3c73303e8da15da27b8f5cb4b67a37729
-LIBS=$(mktemp -d /tmp/clock-kicad9.XXXXXX)
+LIBS=$(mktemp -d "${TMPDIR:-/tmp}/clock-kicad9.XXXXXX")
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$LIBS"' EXIT
 container() {
     docker run --rm -u "$(id -u):$(id -g)" -v "$REPO:$REPO" -w "$REPO" \

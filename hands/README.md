@@ -31,12 +31,12 @@ Logical LED n is D(n+1), transmitted at wire index n+2. Within each group use th
 chain order, not its separate geometric `index` column.
 
 `lib/led_budget/src/led_budget.h` defines **`kLedCurrentLimitMa = 1500`** for the 102
-external LEDs. The supplier documents disagree between 5 mA/channel typical and a
-12 mA/channel case; the limiter uses **12 mA/channel plus 51 mA logic reserve** (see
-[review sources](../REVIEW-LEDS.md)). It scales the sum of all RGB bytes proportionally
-and rounds down. Full white becomes 100/255 per channel, modeled at 1.491 A including
-logic. Sparse patterns can retain full intensity. This is a PWM-average current model,
-not a measured instantaneous-current clamp; measure the actual LED reel and load transients.
+external LEDs, now OPSCO SK6805-EC20 (C2890036). The limiter uses the selected
+[Rev A1 datasheet model](../hardware/led-part.md): **5 mA/channel plus 51 mA logic reserve**.
+It scales the sum of all RGB bytes proportionally and rounds down. Full white becomes
+241/255 per channel (94.51% PWM), modeled at 1.497 A including logic. Sparse patterns
+can retain full intensity. These are typical datasheet currents, not guaranteed maxima.
+This is a PWM-average model; measure the actual LED reel and load transients.
 The onboard LEDs' dark-state logic load belongs to the servo controller's separate budget.
 
 Every hardware write goes through this final limiter; commands cannot change its ceiling
@@ -57,7 +57,7 @@ cd hands
 
 Validated with PlatformIO Core 6.2.0, the pinned pioarduino 55.03.312-1 / Arduino-ESP32
 3.3.12 platform, and Adafruit NeoPixel 1.12.5. The native limiter suite has four tests,
-including 10,000 mixed-colour frames. The ESP32 release build passed; flashing and physical
+including 10,000 mixed-colour and near-white frames. The ESP32 release build passed; flashing and physical
 current/colour-order checks remain to be done.
 
 Uploads run at 115200 baud: faster transfers came back corrupted on this board.

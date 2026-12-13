@@ -34,7 +34,11 @@ def main():
     assert all(net('Q1', pin) == '+12V_PRE' for pin in (1, 2, 3))
     assert all(net('Q1', pin) == '+12V_IN' for pin in (5, 6, 7, 8))
     assert net('J2', 1) == '+12V'
-    assert len([p for p in layout.parts if p.lcsc == 'C5349955']) == 102
+    assert len([p for p in layout.parts if p.lcsc == 'C2890036']) == 102
+    for n in range(1, 103):
+        assert [net(f'D{n}', pin) for pin in range(1, 5)] == [
+            'GND', 'LED_DATA0' if n == 1 else f'LED_D{n-1}', '+5V',
+            f'LED_D{n}' if n < 102 else 'LED_END']
     assert len([p for p in layout.parts if p.lcsc == 'C1525' and not p.back]) == 102
 
     limit_resistors = [p for p in layout.parts if {n[1] for n in p.nets.values()} == {'EF_ILIM', 'GND'}]

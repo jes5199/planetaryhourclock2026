@@ -46,10 +46,10 @@ SERVO_HOLE_D = 2.7
 ANTENNA_HALF_W = 11.0          # copper keepout under its ESP32-WROOM's PCB antenna (18 mm wide)
 
 # JLCPCB / LCSC parts.
-# XINGLIGHT XL-2020RGBC-WS2812B: WS2812B protocol in a 2020 package (Worldsemi's own WS2812B-2020,
-# C965555, was out of stock). Footprint from its datasheet, numbered like KiCad's WS2812B-2020.
-LED = ("jlc", "LED_XL-2020RGBC-WS2812B_C5349955", "XL-2020RGBC-WS2812B", "C5349955")
-LED_PX, LED_PY = 0.675, 0.625   # its pad centres: +-x across the LED (radial here), +-y along it
+# OPSCO SK6805-EC20-001 Rev A1 (2025-08-25), 5 mA/channel typical.
+# Local footprint rotates the datasheet top view 90 degrees; see led-part.md.
+LED = ("jlc", "LED_SK6805-EC20_C2890036", "SK6805-EC20", "C2890036")
+LED_PX, LED_PY = 0.60, 0.65   # normalized recommended land-pattern pad centres
 LED_VIA_Y = 1.6                 # vias beside its pads, clear of them
 C100N = ("Capacitor_SMD", "C_0402_1005Metric", "100nF", "C1525")
 C100N_50V = ("Capacitor_SMD", "C_0402_1005Metric", "100nF 50V", "C307331")
@@ -86,10 +86,10 @@ JACK_MOUTH = 8.05 + 0.3   # footprint origin to the jack's mouth, recessed 0.3 m
 # recommended 1.6 mm. Pins 1-3 plus two tabs (MP).
 MX3 = ("jlc", "HC-1.25-3PLT_C2845389", "HC-1.25-3PLT", "C2845389")
 
-# LED pads: 1 DOUT, 2 GND, 3 DIN, 4 VDD.
+# LED pads: 1 GND, 2 DIN, 3 VDD, 4 DOUT (2025 datasheet).
 CAP_X = 2.8           # each LED's capacitor sits this far inward of it (clear of its courtyard)
 CAP_VIA = 1.4         # and its GND via this far beyond it: the hole clear of the 0402's pad
-DOUT, GND_PAD, DIN, VDD = "1", "2", "3", "4"
+DOUT, GND_PAD, DIN, VDD = "4", "1", "2", "3"
 
 
 HOLE_AVOID = 3.3      # tracks stay this far from a mounting hole's centre: outside an M2.5 screw

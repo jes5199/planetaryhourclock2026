@@ -9,10 +9,10 @@ namespace clockled {
 constexpr std::size_t kLedCount = 102;
 constexpr std::size_t kOnboardCount = 2;
 constexpr uint32_t kLedCurrentLimitMa = 1500;
-// C5349955 documents conflict: 5 mA/channel typical vs 12 mA/channel.
-// Use the conservative 12 mA case, plus 0.5 mA logic per external LED.
-// Sources and caveats: REVIEW-LEDS.md, M2. This model still needs bench validation.
-constexpr uint32_t kChannelCurrentMa = 12;
+// OPSCO SK6805-EC20-001 Rev A1, 2025-08-25: 5 mA/channel typical,
+// plus 0.5 mA logic per external LED. Datasheet link: hardware/led-part.md.
+// These are typical figures, not guaranteed maxima; bench validation is required.
+constexpr uint32_t kChannelCurrentMa = 5;
 constexpr uint32_t kLogicReserveMa = kLedCount / 2;  // 51 mA, even when dark
 static_assert(kLedCurrentLimitMa > kLogicReserveMa, "No LED current budget");
 constexpr uint32_t kRgbSumLimit =
